@@ -17,7 +17,6 @@ from .request_options import (
     MAX_SELECTOR_LENGTH,
     MAX_TIMEOUT,
     SCREENSHOT_AREA_PATTERN,
-    SCREENSHOT_PATTERN,
 )
 from tools.registry import tool_error, tool_result
 
@@ -57,28 +56,30 @@ def _country(description: str) -> dict:
 
 URL = {"type": "string", "description": "Absolute HTTP or HTTPS URL of the page to process."}
 BROWSER_RENDERING = _boolean(
-    "Whether to load the page in a browser: true always does and false never does. "
-    "Omit it to load the page without a browser first and switch to a browser "
-    "automatically if the request is blocked.",
+    "Whether to load the page in a browser: true enables it, false disables it unless "
+    "required. Omit to try without a browser first and switch automatically if blocked. "
+    "waitForSelector forces true.",
     default=None,
 )
 TIMEOUT = {"type": "integer", "minimum": 1, "maximum": MAX_TIMEOUT, "default": 300,
-           "description": "Maximum seconds to wait for the scrape, from 1 to 330. "
-                          "The HTTP request allows 30 additional seconds."}
-WARM_START = _boolean(
-    "Whether to open the site's home page first to warm the session before loading the "
-    "target URL.")
+           "description": "Maximum seconds to wait for the page to fully load before the "
+                          "request times out. Increase for slow or complex pages."}
+WARM_START = _boolean("Warm up session before going directly to the target URL.")
 BLOCK_RESOURCES = _boolean(
-    "Whether to block images, fonts, and stylesheets while loading the page.")
+    "Block images, fonts, and stylesheets from loading. Speeds up scraping and reduces "
+    "bandwidth usage.")
 WAIT_FOR_SELECTOR = {"type": "string", "maxLength": MAX_SELECTOR_LENGTH,
-                     "description": "CSS selector or text to wait for on the page before "
-                                    "returning the result, up to 500 characters."}
+                     "description": "Pause until a specific CSS selector or text appears on the "
+                                    "page. Useful for content that loads asynchronously after "
+                                    "the initial page load. Requires a rendered page. Setting "
+                                    "this parameter automatically forces browserRendering to "
+                                    "true."}
 CACHE = {
     "geo_code": _country("Two-letter country code to load the page from, sent in lowercase."),
     "max_age": {"type": "integer", "minimum": 0, "maximum": MAX_CACHE_AGE_MS, "default": 0,
                 "description": "Return a cached result of the same request when it is newer "
-                               "than the selected age. A cached result costs the same tokens "
-                               "as the original scrape."},
+                               "than the selected age. Set to 0 to always fetch fresh results. "
+                               "A cached result costs the same tokens as the original scrape."},
     "max_retries": {"type": "integer", "minimum": 0,
                     "description": "Maximum number of retries, as a nonnegative integer. "
                                    "Omit this parameter for no limit."},
@@ -90,18 +91,25 @@ LOADING = {
     "block_resources": BLOCK_RESOURCES,
     "wait_for_selector": WAIT_FOR_SELECTOR,
 }
-SCREENSHOT_CAPTURE = {
-    "type": "string", "pattern": SCREENSHOT_PATTERN, "default": "false",
-    "description": "Screenshot to capture with the HTML: false for none, full for the entire "
-                   "page, top for the first viewport, or a WIDTHxHEIGHT viewport from 100 to "
-                   "3840 pixels with an optional -ZOOM percent from 25 to 300, such as 1280x800 "
-                   "or 1920x1080-75. Setting a screenshot also sends browserRendering=true.",
-}
+TOKEN_CAP = {"type": "integer", "minimum": 1,
+             "description": "Maximum total tokens the scrape and its retries can use. Automatic "
+                            "retries are bounded by this cap, so the total tokens for a single "
+                            "run stay at or below the value you set. Omit for no limit."}
+COOKIES = {"type": "string", "minLength": 1,
+           "description": "Cookies to send to the target site, as name=value pairs separated by "
+                          "semicolons (URL-encoded), for pages behind a login session. The "
+                          "gateway sends them as the Cookie header and never forwards the "
+                          "parameter itself. A standard Cookie request header works too; this "
+                          "parameter wins when both are sent. Requests with cookies skip the "
+                          "result cache."}
+SCREENSHOT_CAPTURE = _boolean(
+    "Capture a screenshot too (forces browser rendering). Set to true to include a "
+    "screenshot, or false (default) for none.")
 SCREENSHOT_AREA = {
     "type": "string", "pattern": SCREENSHOT_AREA_PATTERN, "default": "full",
-    "description": "Screenshot area to capture: full for the entire scroll height, top for the "
-                   "first viewport, or a WIDTHxHEIGHT viewport from 100 to 3840 pixels with an "
-                   "optional -ZOOM percent from 25 to 300, such as 1280x800 or 1920x1080-75.",
+    "description": "full (default) captures the entire scroll height, top captures the first "
+                   "viewport, or a custom size WIDTHxHEIGHT with optional -ZOOM, e.g. 1280x800 "
+                   "or 1920x1080-75. Width/height 100 to 3840, zoom 25 to 300.",
 }
 
 SERVICES = (
@@ -111,31 +119,34 @@ SERVICES = (
      {}, []),
     ("mrscraper_scrape_html", "scrape_html",
      "Retrieve the raw HTML of a page. Browser rendering is optional.",
-     {"url": URL, **LOADING, **CACHE, "screenshot": SCREENSHOT_CAPTURE},
+     {"url": URL, **LOADING, **CACHE, "screenshot": SCREENSHOT_CAPTURE,
+      "token_cap": TOKEN_CAP, "cookies": COOKIES},
      ["url"]),
     ("mrscraper_scrape_markdown", "scrape_markdown",
      "Retrieve a page as clean Markdown. Browser rendering is optional.",
-     {"url": URL, **LOADING, **CACHE},
+     {"url": URL, **LOADING, **CACHE, "token_cap": TOKEN_CAP, "cookies": COOKIES},
      ["url"]),
     ("mrscraper_get_screenshot", "get_screenshot",
      "Capture a base64 PNG screenshot of the full page, the first viewport, or a custom "
      "viewport. Browser rendering is always enabled.",
      {"url": URL, "screenshot": SCREENSHOT_AREA, "timeout": TIMEOUT,
-      "wait_for_selector": WAIT_FOR_SELECTOR, **CACHE},
+      "wait_for_selector": WAIT_FOR_SELECTOR, **CACHE,
+      "token_cap": TOKEN_CAP, "cookies": COOKIES},
      ["url"]),
     ("mrscraper_scrape_brand", "scrape_brand",
      "Extract a website's colors, typography, logos, and social links as JSON.",
      {"url": URL}, ["url"]),
     ("mrscraper_scrape_json", "scrape_json",
-     "Extract structured JSON from a page using a natural-language prompt. "
-     "Append Json Schema: and a JSON schema to shape the output.",
+     "Extract structured JSON from a page using a natural-language prompt.",
      {"url": URL,
       "prompt": {"type": "string", "default": DEFAULT_JSON_PROMPT,
-                 "description": "Instructions describing the data to extract. "
-                                "Append Json Schema: and a JSON schema to shape the output."},
+                 "description": "Describe the data shape you want back (e.g. fields like title, "
+                                "price, rating). This prompt only parses the scraped content. "
+                                "It cannot instruct the scraper flow itself."},
       "html": _boolean("Whether to include the page HTML in the response.", True),
       **LOADING, **CACHE,
-      "screenshot": _boolean("Whether to include a base64 screenshot in the response.")},
+      "screenshot": _boolean("Whether to include a base64 screenshot in the response."),
+      "token_cap": TOKEN_CAP},
      ["url"]),
     ("mrscraper_web_search", "web_search",
      "Search the web and return ranked results with titles, URLs, descriptions, and sources.",

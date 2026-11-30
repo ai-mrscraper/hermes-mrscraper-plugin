@@ -8,9 +8,9 @@ market trend analysis, real estate research, and structured data extraction.
 
 This native Hermes plugin calls the MrScraper HTTP API directly and provides the
 seven standard MrScraper services as dedicated tools. Tool and parameter
-descriptions match the MrScraper CLI, Python SDK, Node SDK, LangChain integration,
-and MCP server; see the [API Reference](https://docs.mrscraper.com/docs/api/overview).
-Version 4.1.0 requires one secret, `MRSCRAPER_API_TOKEN`. The
+descriptions match the MrScraper CLI, Python SDK, Node SDK, and LangChain
+integration; see the [API Reference](https://docs.mrscraper.com/docs/api/overview).
+Version 4.2.0 requires one secret, `MRSCRAPER_API_TOKEN`. The
 [hosted MCP server](https://docs.mrscraper.com/docs/getting-started/mcp-server)
 is a separate connection that uses OAuth; installing this plugin does not
 configure it.
@@ -33,7 +33,7 @@ For an existing catalog installation, use `hermes plugins update mrscraper`.
 The [Hermes catalog listing](https://hermes-agent.nousresearch.com/docs/plugins/mrscraper)
 shows the version and exact reviewed commit it installs. The catalog can lag
 behind this repository's `main` branch: the tools and parameters described below
-require version 4.1.0. Changing `main` does not change the reviewed catalog pin or
+require version 4.2.0. Changing `main` does not change the reviewed catalog pin or
 existing installations.
 
 To install the current repository version directly on a profile without an
@@ -78,7 +78,7 @@ alone does not establish that the expected page was retrieved.
 | `mrscraper_scrape_markdown` | Retrieve a page as clean Markdown. Browser rendering is optional. | `GET https://api.mrscraper.com/` with `markdown=true` |
 | `mrscraper_get_screenshot` | Capture a base64 PNG screenshot of the full page, the first viewport, or a custom viewport. Browser rendering is always enabled. | `GET https://api.mrscraper.com/` with the `screenshot` area and `browserRendering=true` |
 | `mrscraper_scrape_brand` | Extract a website's colors, typography, logos, and social links as JSON. | `GET https://api.mrscraper.com/` with `action=brand-scraping` |
-| `mrscraper_scrape_json` | Extract structured JSON from a page using a natural-language prompt. Append Json Schema: and a JSON schema to shape the output. | `GET https://api.mrscraper.com/` with `agent=general` (POST above 8,000 URL characters) |
+| `mrscraper_scrape_json` | Extract structured JSON from a page using a natural-language prompt. | `GET https://api.mrscraper.com/` with `agent=general` (POST above 8,000 URL characters) |
 | `mrscraper_web_search` | Search the web and return ranked results with titles, URLs, descriptions, and sources. | `GET https://api.mrscraper.com/` with `action=websearch` |
 
 Every request authenticates with `Authorization: Bearer` and `x-api-token`
@@ -106,16 +106,20 @@ and `mrscraper_scrape_json` share these parameters:
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
 | `url` (`url`) | string | Required | Absolute HTTP or HTTPS URL of the page to process. |
-| `timeout` (`timeout`) | integer | `300` | Maximum seconds to wait for the scrape, from 1 to 330. The HTTP request allows 30 additional seconds. |
-| `wait_for_selector` (`waitForSelector`) | string | Omitted | CSS selector or text to wait for on the page before returning the result, up to 500 characters. |
+| `timeout` (`timeout`) | integer | `300` | Maximum seconds to wait for the page to fully load before the request times out. Increase for slow or complex pages. |
+| `wait_for_selector` (`waitForSelector`) | string | Omitted | Pause until a specific CSS selector or text appears on the page. Useful for content that loads asynchronously after the initial page load. Requires a rendered page. Setting this parameter automatically forces browserRendering to true. |
 | `geo_code` (`geoCode`) | string | Omitted | Two-letter country code to load the page from, sent in lowercase. |
-| `max_age` (`maxAge`) | integer | `0` | Return a cached result of the same request when it is newer than the selected age. A cached result costs the same tokens as the original scrape. |
+| `max_age` (`maxAge`) | integer | `0` | Return a cached result of the same request when it is newer than the selected age. Set to 0 to always fetch fresh results. A cached result costs the same tokens as the original scrape. |
 | `max_retries` (`maxRetries`) | integer | Omitted | Maximum number of retries, as a nonnegative integer. Omit this parameter for no limit. |
+| `token_cap` (`tokenCap`) | integer | Omitted | Maximum total tokens the scrape and its retries can use. Automatic retries are bounded by this cap, so the total tokens for a single run stay at or below the value you set. Omit for no limit. |
 
-`max_age` is in milliseconds, up to 604800000 (7 days); `0` always scrapes fresh.
-When `geo_code` is omitted, the API loads the page from the United States. These
-four tools always send `saveResult=true`, so their results are saved to the
-MrScraper dashboard; `tokenCap` is never sent.
+`timeout` accepts 1 to 330 seconds; the HTTP request allows 30 additional
+seconds. `wait_for_selector` is trimmed and accepts up to 500 characters.
+`max_age` is in milliseconds, up to 604800000 (7 days). `token_cap` is an integer
+of at least 1. `geo_code`, `max_retries`, and `token_cap` are omitted unless set,
+so the API loads the page from the United States with no retry or token limit.
+These four tools always send `saveResult=true`, so their results are saved to the
+MrScraper dashboard.
 
 ### Loading controls
 
@@ -124,12 +128,31 @@ also accept:
 
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
-| `browser_rendering` (`browserRendering`) | boolean | Omitted | Whether to load the page in a browser: true always does and false never does. Omit it to load the page without a browser first and switch to a browser automatically if the request is blocked. |
-| `warm_start` (`warmStart`) | boolean | `false` | Whether to open the site's home page first to warm the session before loading the target URL. |
-| `block_resources` (`blockResources`) | boolean | `false` | Whether to block images, fonts, and stylesheets while loading the page. |
+| `browser_rendering` (`browserRendering`) | boolean | Omitted | Whether to load the page in a browser: true enables it, false disables it unless required. Omit to try without a browser first and switch automatically if blocked. waitForSelector forces true. |
+| `warm_start` (`warmStart`) | boolean | `false` | Warm up session before going directly to the target URL. |
+| `block_resources` (`blockResources`) | boolean | `false` | Block images, fonts, and stylesheets from loading. Speeds up scraping and reduces bandwidth usage. |
 
-`wait_for_selector` needs a rendered page, so do not combine it with
-`browser_rendering: false`; the API rejects that pair without charging tokens.
+A selector needs a rendered page, so setting `wait_for_selector` in these three
+tools also sends `browserRendering=true`, whatever `browser_rendering` is set to.
+
+### Cookies
+
+`mrscraper_scrape_html`, `mrscraper_scrape_markdown`, and
+`mrscraper_get_screenshot` also accept:
+
+| Parameter | Type | Default | Description |
+| --- | --- | --- | --- |
+| `cookies` (`cookies`) | string | Omitted | Cookies to send to the target site, as name=value pairs separated by semicolons (URL-encoded), for pages behind a login session. The gateway sends them as the Cookie header and never forwards the parameter itself. A standard Cookie request header works too; this parameter wins when both are sent. Requests with cookies skip the result cache. |
+
+For example, `"cookies": "cookie_name=value"`. The value is trimmed, URL-encoded
+with the rest of the query, and sent as the last query field; an empty or blank
+value is rejected before any request is made. `mrscraper_scrape_json`,
+`mrscraper_scrape_brand`, and `mrscraper_web_search` do not accept cookies.
+Cookies passed to the HTML, Markdown, and screenshot tools are sent to MrScraper
+and forwarded to the target site as the Cookie header, so treat them as
+credentials. Cookie values are tool-call arguments: the model provider sees them,
+and Hermes keeps them unredacted in session history and can write them to its
+logs. Use short-lived or least-privilege session cookies.
 
 URL safety and the active Hermes website policy are checked before any page,
 brand, or JSON request is submitted.
@@ -143,27 +166,29 @@ response envelope.
 
 ### Scrape HTML
 
-Page and loading controls, plus:
+Page, loading, and cookie controls, plus:
 
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
-| `screenshot` (`screenshot`) | string | `"false"` | Screenshot to capture with the HTML: false for none, full for the entire page, top for the first viewport, or a WIDTHxHEIGHT viewport from 100 to 3840 pixels with an optional -ZOOM percent from 25 to 300, such as 1280x800 or 1920x1080-75. Setting a screenshot also sends browserRendering=true. |
+| `screenshot` (`screenshot`) | boolean | `false` | Capture a screenshot too (forces browser rendering). Set to true to include a screenshot, or false (default) for none. |
 
 ```json
-{"url": "https://example.com", "browser_rendering": true, "warm_start": true, "wait_for_selector": "body", "timeout": 120}
+{"url": "https://example.com", "browser_rendering": true, "warm_start": true, "wait_for_selector": "body", "timeout": 120, "token_cap": 20, "cookies": "cookie_name=value"}
 ```
 
-The request sends `html=true` and `markdown=false`. Any `screenshot` other than `false` also sends
-`browserRendering=true`, whatever `browser_rendering` is set to. The response body
-is HTML text; with a screenshot, the API returns JSON containing `html` and a base64
-`screenshot`.
+The request sends `html=true` and `markdown=false`. `screenshot` is a boolean
+that defaults to `false` and is always sent; setting it to `true` also sends
+`browserRendering=true`, whatever `browser_rendering` is set to, because a
+screenshot needs a rendered page. To choose the screenshot area, use
+`mrscraper_get_screenshot`. The response body is HTML text; with a screenshot, the
+API returns JSON containing `html` and a base64 `screenshot`.
 
 ### Scrape Markdown
 
-Page and loading controls.
+Page, loading, and cookie controls.
 
 ```json
-{"url": "https://example.com", "warm_start": true, "max_age": 86400000}
+{"url": "https://example.com", "warm_start": true, "max_age": 86400000, "token_cap": 20, "cookies": "cookie_name=value"}
 ```
 
 The request sends `markdown=true`, `html=false`, and `screenshot=false`. The
@@ -171,14 +196,14 @@ response body is Markdown text.
 
 ### Get screenshot
 
-Page controls, plus:
+Page and cookie controls, plus:
 
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
-| `screenshot` (`screenshot`) | string | `"full"` | Screenshot area to capture: full for the entire scroll height, top for the first viewport, or a WIDTHxHEIGHT viewport from 100 to 3840 pixels with an optional -ZOOM percent from 25 to 300, such as 1280x800 or 1920x1080-75. |
+| `screenshot` (`screenshot`) | string | `"full"` | full (default) captures the entire scroll height, top captures the first viewport, or a custom size WIDTHxHEIGHT with optional -ZOOM, e.g. 1280x800 or 1920x1080-75. Width/height 100 to 3840, zoom 25 to 300. |
 
 ```json
-{"url": "https://example.com", "screenshot": "top", "timeout": 120}
+{"url": "https://example.com", "screenshot": "top", "timeout": 120, "token_cap": 20, "cookies": "cookie_name=value"}
 ```
 
 The request sends the `screenshot` area followed by `html=false`, `markdown=false`,
@@ -203,7 +228,7 @@ Page and loading controls, plus:
 
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
-| `prompt` (`prompt`) | string | `"Extract all data as complete as possible."` | Instructions describing the data to extract. Append Json Schema: and a JSON schema to shape the output. |
+| `prompt` (`prompt`) | string | `"Extract all data as complete as possible."` | Describe the data shape you want back (e.g. fields like title, price, rating). This prompt only parses the scraped content. It cannot instruct the scraper flow itself. |
 | `html` (`html`) | boolean | `true` | Whether to include the page HTML in the response. |
 | `screenshot` (`screenshot`) | boolean | `false` | Whether to include a base64 screenshot in the response. |
 
@@ -211,14 +236,16 @@ Page and loading controls, plus:
 {
   "url": "https://example.com",
   "prompt": "Extract the first 2 items with title and price. Json Schema: {\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"title\":{\"type\":\"string\"},\"price\":{\"type\":\"string\"}},\"required\":[\"title\",\"price\"]}}",
-  "browser_rendering": true
+  "browser_rendering": true,
+  "token_cap": 20
 }
 ```
 
 The request sends `agent=general`. When the encoded GET URL would exceed 8,000
 characters, the plugin switches to POST and moves `url`, `prompt`, and `agent`
-into the JSON body. Extraction results are in the API body's `data` field. The
-boolean `screenshot` does not change browser rendering.
+into the JSON body; every other field, including `tokenCap`, stays in the query.
+Extraction results are in the API body's `data` field. The boolean `screenshot`
+does not change browser rendering. Scrape JSON does not accept `cookies`.
 
 ### Web search
 
@@ -246,7 +273,8 @@ above is equivalent to:
 curl --get 'https://api.mrscraper.com/' \
   --data-urlencode 'url=https://example.com' \
   --data 'screenshot=top&html=false&markdown=false&browserRendering=true&timeout=120' \
-  --data 'saveResult=true&maxAge=0' \
+  --data 'saveResult=true&tokenCap=20&maxAge=0' \
+  --data-urlencode 'cookies=cookie_name=value' \
   --header "Authorization: Bearer ${MRSCRAPER_API_TOKEN}" \
   --header "x-api-token: ${MRSCRAPER_API_TOKEN}" \
   --header 'Accept: application/json' \
@@ -282,9 +310,14 @@ including when the API returns HTTP 200.
 
 Page, brand, JSON, and search requests can consume paid MrScraper account quota.
 Target URLs, prompts, search queries, and supplied options are sent to MrScraper's
-cloud service. Authentication stays in Hermes's configured secrets; never put an
-API token in a tool argument or example. Surfaced errors omit request URLs and
-response bodies that could reveal credentials.
+cloud service. Cookies passed to the HTML, Markdown, and screenshot tools are sent
+to MrScraper and forwarded to the target site as the Cookie header. Because cookie
+values are tool-call arguments, the model provider also sees them, and Hermes keeps
+them unredacted in session history and can write them to its logs; use short-lived
+or least-privilege session cookies. Authentication stays in Hermes's configured
+secrets; never put an API token in a tool argument or example. Surfaced errors
+omit request URLs, cookie values, and response bodies that could reveal
+credentials.
 
 `mrscraper_status` returns the account record as the API sends it, which includes
 account identity, plan, and usage fields. Use it when the agent needs that detail.

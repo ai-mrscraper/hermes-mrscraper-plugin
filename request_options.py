@@ -18,7 +18,6 @@ DEFAULT_TIMEOUT = 300
 MAX_TIMEOUT = 330
 MAX_SELECTOR_LENGTH = 500
 MAX_CACHE_AGE_MS = 604_800_000
-SCREENSHOT_PATTERN = r"^(false|full|top|[0-9]{3,4}x[0-9]{3,4}(-[0-9]{2,3})?)$"
 SCREENSHOT_AREA_PATTERN = r"^(full|top|[0-9]{3,4}x[0-9]{3,4}(-[0-9]{2,3})?)$"
 _AREA_HINT = (
     "WIDTHxHEIGHT from 100 to 3840 pixels with an optional -ZOOM from 25 to 300, "
@@ -32,11 +31,13 @@ _LOADING = ("browser_rendering", "timeout", "warm_start", "block_resources", "wa
 _CACHE = ("geo_code", "max_age", "max_retries")
 SERVICE_OPTIONS: dict[str, tuple[str, ...]] = {
     "status": (),
-    "scrape_html": ("url", *_LOADING, *_CACHE, "screenshot"),
-    "scrape_markdown": ("url", *_LOADING, *_CACHE),
-    "get_screenshot": ("url", "screenshot", "timeout", "wait_for_selector", *_CACHE),
+    "scrape_html": ("url", *_LOADING, *_CACHE, "screenshot", "token_cap", "cookies"),
+    "scrape_markdown": ("url", *_LOADING, *_CACHE, "token_cap", "cookies"),
+    "get_screenshot": (
+        "url", "screenshot", "timeout", "wait_for_selector", *_CACHE, "token_cap", "cookies",
+    ),
     "scrape_brand": ("url",),
-    "scrape_json": ("url", "prompt", "html", *_LOADING, *_CACHE, "screenshot"),
+    "scrape_json": ("url", "prompt", "html", *_LOADING, *_CACHE, "screenshot", "token_cap"),
     "web_search": ("query", "country", "num_results"),
 }
 
@@ -121,16 +122,6 @@ def _is_screenshot_area(value: Any) -> bool:
     return 100 <= width <= 3840 and 100 <= height <= 3840 and 25 <= zoom <= 300
 
 
-def _screenshot_capture(args: dict[str, Any]) -> str | bool:
-    """Scrape HTML: accept false, full, top, or WIDTHxHEIGHT with an optional -ZOOM."""
-    value = args.get("screenshot")
-    if value is None or value is False or value == "false":
-        return False
-    if _is_screenshot_area(value):
-        return value
-    _error(f"screenshot must be false, full, top, or {_AREA_HINT}.")
-
-
 def _screenshot_area(args: dict[str, Any]) -> str:
     """Get screenshot: accept full (the default), top, or WIDTHxHEIGHT with an optional -ZOOM."""
     value = args.get("screenshot")
@@ -164,9 +155,15 @@ def _shared(args: dict[str, Any], *, loading: bool) -> dict[str, Any]:
         fields["warmStart"] = _boolean(args, "warm_start", False)
         fields["blockResources"] = _boolean(args, "block_resources", False)
     fields["waitForSelector"] = _selector(args)
+    if loading and fields["waitForSelector"] is not None:
+        # A selector needs a rendered page, so wait_for_selector forces
+        # browserRendering=true, even when browser_rendering is false.
+        fields["browserRendering"] = True
     fields["geoCode"] = _country(args, "geo_code")
     # Results are always saved to the dashboard; saveResult is not an option.
     fields["saveResult"] = True
+    # The Scraper API ignores a cap of 0 or less, so the smallest cap is 1.
+    fields["tokenCap"] = _integer(args, "token_cap", None, 1)
     fields["maxAge"] = _integer(args, "max_age", 0, 0, MAX_CACHE_AGE_MS)
     fields["maxRetries"] = _integer(args, "max_retries", None, 0)
     return fields
@@ -191,9 +188,10 @@ def build_page_request(service: str, args: dict[str, Any]) -> tuple[dict[str, st
     url = _page_url(args)
     if service == "scrape_html":
         shared = _shared(args, loading=True)
-        capture = _screenshot_capture(args)
-        if capture is not False:
-            # A screenshot needs a rendered page, so it always sends browserRendering=true.
+        capture = _boolean(args, "screenshot", False)
+        if capture:
+            # A screenshot needs a rendered page, so screenshot=true also sends
+            # browserRendering=true.
             shared["browserRendering"] = True
         params = {"url": url, "html": True, "markdown": False, **shared, "screenshot": capture}
     elif service == "scrape_markdown":
@@ -208,6 +206,8 @@ def build_page_request(service: str, args: dict[str, Any]) -> tuple[dict[str, st
         }
     else:
         raise ValueError(f"Unsupported page service: {service}")
+    # Cookies are trimmed and sent last, only when set.
+    params["cookies"] = _optional_text(args, "cookies")
     params = _compact(params)
     return encode(params), params["timeout"] + TRANSPORT_GRACE_SECONDS
 
