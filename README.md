@@ -110,7 +110,7 @@ and `mrscraper_scrape_json` share these parameters:
 | `wait_for_selector` (`waitForSelector`) | string | Omitted | Pause until a specific CSS selector or text appears on the page. Useful for content that loads asynchronously after the initial page load. Requires a rendered page. Setting this parameter automatically forces browserRendering to true. |
 | `geo_code` (`geoCode`) | string | Omitted | Two-letter country code to load the page from, sent in lowercase. |
 | `max_age` (`maxAge`) | integer | `0` | Return a cached result of the same request when it is newer than the selected age. Set to 0 to always fetch fresh results. A cached result costs the same tokens as the original scrape. |
-| `max_retries` (`maxRetries`) | integer | Omitted | Maximum number of retries, as a nonnegative integer. Omit this parameter for no limit. |
+| `max_retries` (`maxRetries`) | integer | Omitted | Maximum number of retries, as a non-negative integer. Omit this parameter for no limit. |
 | `token_cap` (`tokenCap`) | integer | Omitted | Maximum total tokens the scrape and its retries can use. Automatic retries are bounded by this cap, so the total tokens for a single run stay at or below the value you set. Omit for no limit. |
 
 `timeout` accepts 1 to 330 seconds; the HTTP request allows 30 additional

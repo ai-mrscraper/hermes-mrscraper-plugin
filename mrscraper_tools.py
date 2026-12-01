@@ -81,7 +81,7 @@ CACHE = {
                                "than the selected age. Set to 0 to always fetch fresh results. "
                                "A cached result costs the same tokens as the original scrape."},
     "max_retries": {"type": "integer", "minimum": 0,
-                    "description": "Maximum number of retries, as a nonnegative integer. "
+                    "description": "Maximum number of retries, as a non-negative integer. "
                                    "Omit this parameter for no limit."},
 }
 LOADING = {
