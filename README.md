@@ -10,7 +10,7 @@ This native Hermes plugin calls the MrScraper HTTP API directly and provides the
 seven standard MrScraper services as dedicated tools. Tool and parameter
 descriptions match the MrScraper CLI, Python SDK, Node SDK, and LangChain
 integration; see the [API Reference](https://docs.mrscraper.com/docs/api/overview).
-Version 4.2.0 requires one secret, `MRSCRAPER_API_TOKEN`. The
+Version 4.2.1 requires one secret, `MRSCRAPER_API_TOKEN`. The
 [hosted MCP server](https://docs.mrscraper.com/docs/getting-started/mcp-server)
 is a separate connection that uses OAuth; installing this plugin does not
 configure it.
@@ -33,7 +33,7 @@ For an existing catalog installation, use `hermes plugins update mrscraper`.
 The [Hermes catalog listing](https://hermes-agent.nousresearch.com/docs/plugins/mrscraper)
 shows the version and exact reviewed commit it installs. The catalog can lag
 behind this repository's `main` branch: the tools and parameters described below
-require version 4.2.0. Changing `main` does not change the reviewed catalog pin or
+require version 4.2.1. Changing `main` does not change the reviewed catalog pin or
 existing installations.
 
 To install the current repository version directly on a profile without an
@@ -79,7 +79,7 @@ alone does not establish that the expected page was retrieved.
 | `mrscraper_get_screenshot` | Capture a base64 PNG screenshot of the full page, the first viewport, or a custom viewport. Browser rendering is always enabled. | `GET https://api.mrscraper.com/` with the `screenshot` area and `browserRendering=true` |
 | `mrscraper_scrape_brand` | Extract a website's colors, typography, logos, and social links as JSON. | `GET https://api.mrscraper.com/` with `action=brand-scraping` |
 | `mrscraper_scrape_json` | Extract structured JSON from a page using a natural-language prompt. | `GET https://api.mrscraper.com/` with `agent=general` (POST above 8,000 URL characters) |
-| `mrscraper_web_search` | Search the web and return ranked results with titles, URLs, descriptions, and sources. | `GET https://api.mrscraper.com/` with `action=websearch` |
+| `mrscraper_web_search` | Search the web and return titles, URLs, descriptions, and sources. | `GET https://api.mrscraper.com/` with `action=websearch` |
 
 Every request authenticates with `Authorization: Bearer` and `x-api-token`
 headers from Hermes's configured secret. The token is never a tool argument and

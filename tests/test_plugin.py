@@ -51,7 +51,7 @@ SERVICE_DESCRIPTIONS = {
     "mrscraper_get_screenshot": "Capture a base64 PNG screenshot of the full page, the first viewport, or a custom viewport. Browser rendering is always enabled.",
     "mrscraper_scrape_brand": "Extract a website's colors, typography, logos, and social links as JSON.",
     "mrscraper_scrape_json": "Extract structured JSON from a page using a natural-language prompt.",
-    "mrscraper_web_search": "Search the web and return ranked results with titles, URLs, descriptions, and sources.",
+    "mrscraper_web_search": "Search the web and return titles, URLs, descriptions, and sources.",
 }
 STANDARD = {
     "url": "Absolute HTTP or HTTPS URL of the page to process.",

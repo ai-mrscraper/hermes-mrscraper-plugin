@@ -149,7 +149,7 @@ SERVICES = (
       "token_cap": TOKEN_CAP},
      ["url"]),
     ("mrscraper_web_search", "web_search",
-     "Search the web and return ranked results with titles, URLs, descriptions, and sources.",
+     "Search the web and return titles, URLs, descriptions, and sources.",
      {"query": {"type": "string", "minLength": 1, "maxLength": 1000,
                 "description": "Search query text, trimmed before sending, containing "
                                "1 to 1000 characters."},
